@@ -80,6 +80,10 @@ def test_router_outage_sends_one_alert_not_one_per_terminal(engine, listening_po
     assert "Router is DOWN" in alerts[0]
     assert "Clover Station 1" in alerts[0] and "Clover Mini 1" in alerts[0]
     assert len(db.open_incident_device_ids(engine)) == 3  # every outage is still recorded
+    rows = db.recent_incidents(engine)
+    assert len(rows) == 1  # one root cause = one row
+    assert rows[0]["name"] == "Router" and rows[0]["ongoing"]
+    assert rows[0]["affected"] == ["Clover Mini 1", "Clover Station 1"]
 
     up = [Device(d.name, d.host, d.type, listening_port, d.depends_on) for d in cfg.devices]
     run_cycle(engine, Config(devices=up, timeout_seconds=1, fail_threshold=1), ids, tracker,
@@ -104,3 +108,26 @@ def test_removed_devices_hidden_but_history_kept(engine):
     ids = db.sync_devices(engine, [Device("Clover Mini 1", "10.0.0.5")])
     assert list(ids) == ["Clover Mini 1"]
     assert [d["name"] for d in db.uptime_report(engine)] == ["Clover Mini 1"]
+
+
+def test_removed_device_incidents_hidden(engine):
+    ids = db.sync_devices(engine, [Device("POS-3", "10.0.0.3")])
+    with engine.begin() as conn:
+        db.open_incident(conn, ids["POS-3"], db.now(), "Timed out")
+    db.sync_devices(engine, [Device("Clover Mini 1", "10.0.0.3")])
+    assert db.recent_incidents(engine) == []
+
+
+def test_separate_outages_are_not_grouped(engine):
+    from datetime import timedelta
+
+    ids = db.sync_devices(engine, [Device("Router", "r"), Device("Clover Mini 1", "c", depends_on="Router")])
+    t0 = db.now() - timedelta(minutes=10)
+    with engine.begin() as conn:
+        db.open_incident(conn, ids["Router"], t0, "Timed out")
+        db.close_incident(conn, ids["Router"], t0 + timedelta(minutes=1))
+        # A later outage that still names Router as cause, but Router's outage is over
+        db.open_incident(conn, ids["Clover Mini 1"], t0 + timedelta(minutes=5), "Timed out", ids["Router"])
+    rows = db.recent_incidents(engine)
+    assert [r["name"] for r in rows] == ["Clover Mini 1", "Router"]
+    assert rows[1]["affected"] == []

@@ -73,10 +73,12 @@ def run_cycle(engine, config: Config, ids: dict[str, int], tracker: StateTracker
 
     went_down = [r for r in results if changes[r.device] == "down"]
     affected: dict[str, list[str]] = {}
+    cause_of: dict[str, str] = {}
     for r in went_down:
         cause = _root_down_parent(r.device, parents, tracker.down)
         if cause:
             affected.setdefault(cause, []).append(r.device)
+            cause_of[r.device] = cause
             suppressed.add(r.device)
 
     with engine.begin() as conn:
@@ -85,7 +87,8 @@ def run_cycle(engine, config: Config, ids: dict[str, int], tracker: StateTracker
             db.record_check(conn, device_id, r, at)
             change = changes[r.device]
             if change == "down":
-                db.open_incident(conn, device_id, at, r.error)
+                cause = cause_of.get(r.device)
+                db.open_incident(conn, device_id, at, r.error, ids[cause] if cause else None)
                 if r.device in suppressed:
                     log.info("%s is down; alert folded into its parent's", r.device)
                     continue

@@ -28,6 +28,7 @@
   table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
   th, td { text-align:left; padding:8px 12px; border-bottom:1px solid var(--line); font-size:14px; }
   th { color:var(--muted); font-weight:500; } tr:last-child td { border-bottom:0; }
+  td:not(:first-child), th { white-space:nowrap; }
   .table-wrap { overflow-x:auto; }
   select { font:inherit; padding:4px 6px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--text); }
 </style>
@@ -51,7 +52,7 @@
 <script>
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const dur = s => s < 60 ? s + "s" : s < 3600 ? Math.floor(s/60) + "m " + (s%60) + "s" : Math.floor(s/3600) + "h " + Math.floor(s%3600/60) + "m";
-const t = iso => new Date(iso).toLocaleString();
+const t = iso => new Date(iso).toLocaleString([], {month:"short", day:"numeric", hour:"numeric", minute:"2-digit", second:"2-digit"});
 async function refresh() {
   const hours = document.getElementById("hours").value;
   const get = url => fetch(url).then(r => { if (!r.ok) throw new Error(url + " " + r.status); return r.json(); });
@@ -68,7 +69,7 @@ async function refresh() {
       <div class="muted">${esc(d.host)} · ${d.avg_latency_ms != null ? d.avg_latency_ms + " ms avg" : "no latency data"}</div></div>`;
   }).join("");
   document.getElementById("incidents").innerHTML = i.incidents.length ? i.incidents.map(x =>
-    `<tr><td>${esc(x.name)}</td><td>${t(x.started_at)}</td><td>${dur(x.duration_seconds)}</td>
+    `<tr><td>${esc(x.name)}${x.affected.length ? `<div class="muted">+ ${x.affected.length} affected: ${x.affected.map(esc).join(", ")}</div>` : ""}</td><td>${t(x.started_at)}</td><td>${dur(x.duration_seconds)}</td>
      <td><span class="pill ${x.ongoing ? "down" : "up"}">${x.ongoing ? "ONGOING" : "RESOLVED"}</span></td>
      <td class="muted">${esc(x.last_error)}</td></tr>`).join("")
     : `<tr><td colspan="5" class="muted">No incidents yet.</td></tr>`;

@@ -37,5 +37,12 @@ def test_old_database_is_upgraded(tmp_path):
     con.commit()
     con.close()
 
+    con = sqlite3.connect(path)
+    con.execute("CREATE TABLE incidents (id INTEGER PRIMARY KEY, device_id INTEGER NOT NULL,"
+                " started_at DATETIME NOT NULL, ended_at DATETIME, last_error VARCHAR(255))")
+    con.commit()
+    con.close()
+
     engine = db.get_engine(f"sqlite:///{path}")
     assert [d["name"] for d in db.uptime_report(engine)] == ["Router"]
+    assert db.recent_incidents(engine) == []

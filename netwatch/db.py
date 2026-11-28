@@ -47,6 +47,8 @@ incidents = Table(
     Column("started_at", DateTime(timezone=True), nullable=False),
     Column("ended_at", DateTime(timezone=True)),  # NULL while the outage is ongoing
     Column("last_error", String(255)),
+    # Set when this device went down because a device it depends on (e.g. the router) was down
+    Column("caused_by_device_id", Integer, ForeignKey("devices.id")),
 )
 
 
@@ -75,10 +77,16 @@ def get_engine(url: str | None = None) -> Engine:
 def upgrade_schema(engine: Engine) -> None:
     """Add columns introduced after a database was first created.
     create_all() only creates missing tables, never missing columns."""
-    cols = {c["name"] for c in inspect(engine).get_columns("devices")}
-    if "active" not in cols:
-        with engine.begin() as conn:
-            conn.execute(text("ALTER TABLE devices ADD COLUMN active BOOLEAN NOT NULL DEFAULT TRUE"))
+    insp = inspect(engine)
+    added = {
+        ("devices", "active"): "BOOLEAN NOT NULL DEFAULT TRUE",
+        ("incidents", "caused_by_device_id"): "INTEGER REFERENCES devices(id)",
+    }
+    existing = {t: {c["name"] for c in insp.get_columns(t)} for t in ("devices", "incidents")}
+    with engine.begin() as conn:
+        for (table, col), ddl in added.items():
+            if col not in existing[table]:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}"))
 
 
 def sync_devices(engine: Engine, config_devices) -> dict[str, int]:
@@ -110,9 +118,11 @@ def record_check(conn, device_id: int, result, at: datetime) -> None:
     ))
 
 
-def open_incident(conn, device_id: int, at: datetime, error: str | None) -> None:
+def open_incident(conn, device_id: int, at: datetime, error: str | None,
+                  caused_by_device_id: int | None = None) -> None:
     conn.execute(incidents.insert().values(
-        device_id=device_id, started_at=at, last_error=error and error[:255]
+        device_id=device_id, started_at=at, last_error=error and error[:255],
+        caused_by_device_id=caused_by_device_id,
     ))
 
 
@@ -155,9 +165,11 @@ WHERE c.id = (SELECT MAX(c2.id) FROM checks c2 WHERE c2.device_id = d.id)
 """
 
 INCIDENTS_SQL = """
-SELECT d.name, i.started_at, i.ended_at, i.last_error
+SELECT d.name, i.started_at, i.ended_at, i.last_error, cause.name AS caused_by
 FROM incidents i
-JOIN devices d ON d.id = i.device_id
+JOIN devices d          ON d.id = i.device_id
+LEFT JOIN devices cause ON cause.id = i.caused_by_device_id
+WHERE d.active
 ORDER BY i.started_at DESC
 LIMIT :limit
 """
@@ -193,17 +205,49 @@ def uptime_report(engine: Engine, hours: int = 24) -> list[dict]:
 
 
 def recent_incidents(engine: Engine, limit: int = 20) -> list[dict]:
+    """Recent outages, newest first. Outages caused by a parent device (e.g. the
+    terminals during a router outage) are listed under the parent's incident in
+    `affected`, so one root cause is one row."""
     with engine.connect() as conn:
-        rows = conn.execute(text(INCIDENTS_SQL), {"limit": limit}).mappings().all()
-    out = []
+        # Fetch extra rows: several child incidents can fold into one row.
+        rows = conn.execute(text(INCIDENTS_SQL), {"limit": limit * 10}).mappings().all()
+
+    items = []
     for r in rows:
         start, end = _as_utc(r["started_at"]), _as_utc(r["ended_at"])
-        out.append({
+        items.append({
             "name": r["name"],
+            "started_at": start,
+            "ended_at": end,
+            "last_error": r["last_error"],
+            "caused_by": r["caused_by"],
+            "affected": [],
+        })
+
+    def overlaps(parent, child):
+        return (parent["started_at"] <= child["started_at"]
+                and (parent["ended_at"] is None or child["started_at"] <= parent["ended_at"]))
+
+    roots = []
+    for it in items:
+        parent = it["caused_by"] and next(
+            (p for p in items if p["name"] == it["caused_by"] and overlaps(p, it)), None)
+        if parent:
+            parent["affected"].append(it["name"])
+        else:
+            roots.append(it)
+
+    out = []
+    for it in roots[:limit]:
+        start, end = it["started_at"], it["ended_at"]
+        out.append({
+            "name": it["name"],
             "started_at": start.isoformat(),
             "ended_at": end.isoformat() if end else None,
             "duration_seconds": int(((end or now()) - start).total_seconds()),
             "ongoing": end is None,
-            "last_error": r["last_error"],
+            "last_error": it["last_error"],
+            "caused_by": it["caused_by"],
+            "affected": sorted(it["affected"]),
         })
     return out

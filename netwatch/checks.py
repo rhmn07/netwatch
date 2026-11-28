@@ -19,13 +19,27 @@ class CheckResult:
     error: str | None = None
 
 
+def describe_error(e: OSError) -> str:
+    """Turn a socket error into something a store owner can read."""
+    if isinstance(e, ConnectionRefusedError):
+        return "Connection refused"
+    if isinstance(e, (TimeoutError, socket.timeout)):
+        return "Timed out"
+    if isinstance(e, socket.gaierror):
+        return "DNS lookup failed"
+    if isinstance(e, ConnectionResetError):
+        return "Connection reset"
+    text = (e.strerror or str(e) or type(e).__name__).strip()
+    return text[:1].upper() + text[1:]
+
+
 def check_tcp(host: str, port: int, timeout: float) -> tuple[bool, float | None, str | None]:
     start = time.perf_counter()
     try:
         with socket.create_connection((host, port), timeout=timeout):
             return True, (time.perf_counter() - start) * 1000, None
     except OSError as e:
-        return False, None, f"{type(e).__name__}: {e}"
+        return False, None, describe_error(e)
 
 
 def _ping_cmd(host: str, timeout: float, system: str | None = None) -> list[str]:
@@ -56,7 +70,7 @@ def check_ping(host: str, timeout: float) -> tuple[bool, float | None, str | Non
             creationflags=flags,
         )
     except (subprocess.TimeoutExpired, FileNotFoundError) as e:
-        return False, None, type(e).__name__
+        return False, None, "Timed out" if isinstance(e, subprocess.TimeoutExpired) else "ping not available"
     if _ping_succeeded(proc.returncode, proc.stdout):
         return True, (time.perf_counter() - start) * 1000, None
     return False, None, "no reply"

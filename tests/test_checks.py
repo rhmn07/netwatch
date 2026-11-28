@@ -9,7 +9,7 @@ def test_tcp_up(listening_port):
 
 def test_tcp_down(closed_port):
     up, latency, err = check_tcp("127.0.0.1", closed_port, 1)
-    assert not up and latency is None and "Refused" in err
+    assert not up and latency is None and err == "Connection refused"
 
 
 def test_run_check_tcp(listening_port):
@@ -37,3 +37,14 @@ def test_windows_ping_needs_a_real_reply():
 def test_unix_ping():
     assert _ping_cmd("10.0.0.1", 2, "Linux")[:3] == ["ping", "-c", "1"]
     assert _ping_succeeded(0, "", "Linux") and not _ping_succeeded(1, "", "Linux")
+
+
+def test_readable_errors():
+    import socket
+
+    from netwatch.checks import describe_error
+
+    assert describe_error(ConnectionRefusedError(61, "Connection refused")) == "Connection refused"
+    assert describe_error(TimeoutError()) == "Timed out"
+    assert describe_error(socket.gaierror(8, "nodename nor servname provided")) == "DNS lookup failed"
+    assert describe_error(OSError(65, "no route to host")) == "No route to host"

@@ -54,8 +54,8 @@ const dur = s => s < 60 ? s + "s" : s < 3600 ? Math.floor(s/60) + "m " + (s%60) 
 const t = iso => new Date(iso).toLocaleString();
 async function refresh() {
   const hours = document.getElementById("hours").value;
-  const [s, i] = await Promise.all([fetch("/api/status?hours=" + hours).then(r => r.json()),
-                                    fetch("/api/incidents").then(r => r.json())]);
+  const get = url => fetch(url).then(r => { if (!r.ok) throw new Error(url + " " + r.status); return r.json(); });
+  const [s, i] = await Promise.all([get("/api/status?hours=" + hours), get("/api/incidents")]);
   const down = s.devices.filter(d => d.up === false).length;
   document.getElementById("summary").textContent =
     down ? `${down} of ${s.devices.length} devices down` : `All ${s.devices.length} devices up`;
@@ -74,8 +74,16 @@ async function refresh() {
     : `<tr><td colspan="5" class="muted">No incidents yet.</td></tr>`;
   document.getElementById("updated").textContent = "Updated " + new Date().toLocaleTimeString() + " · refreshes every 5s";
 }
-document.getElementById("hours").onchange = refresh;
-refresh(); setInterval(refresh, 5000);
+async function safeRefresh() {
+  try { await refresh(); }
+  catch (e) {
+    const el = document.getElementById("summary");
+    el.textContent = "Can't load data from NetWatch. Check its log/terminal for errors.";
+    el.style.color = "var(--down)";
+  }
+}
+document.getElementById("hours").onchange = safeRefresh;
+safeRefresh(); setInterval(safeRefresh, 5000);
 </script>
 </body>
 </html>

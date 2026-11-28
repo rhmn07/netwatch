@@ -21,3 +21,21 @@ def test_api_status_and_incidents(engine):
 
     assert client.get("/").status_code == 200
     assert client.get("/api/status?hours=bad").get_json()["window_hours"] == 24
+
+
+def test_old_database_is_upgraded(tmp_path):
+    """A database created before the 'active' column existed still works."""
+    import sqlite3
+
+    from netwatch import db
+
+    path = tmp_path / "old.db"
+    con = sqlite3.connect(path)
+    con.execute("CREATE TABLE devices (id INTEGER PRIMARY KEY, name VARCHAR(100) UNIQUE NOT NULL,"
+                " host VARCHAR(255) NOT NULL, check_type VARCHAR(10) NOT NULL, port INTEGER)")
+    con.execute("INSERT INTO devices (name, host, check_type) VALUES ('Router', '10.0.0.1', 'ping')")
+    con.commit()
+    con.close()
+
+    engine = db.get_engine(f"sqlite:///{path}")
+    assert [d["name"] for d in db.uptime_report(engine)] == ["Router"]

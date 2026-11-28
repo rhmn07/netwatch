@@ -16,8 +16,7 @@ trap 'kill "${pids[@]}" 2>/dev/null' EXIT
 
 .venv/bin/python -m simulator.fake_devices --chaos & pids+=($!)
 sleep 1
-.venv/bin/python -m netwatch.monitor --config devices.demo.yaml & pids+=($!)
-PORT="$PORT" .venv/bin/python -m netwatch.web & pids+=($!)
+.venv/bin/python -m netwatch.run --config devices.demo.yaml --port "$PORT" --log-file netwatch-demo.log & pids+=($!)
 
 echo "Dashboard: http://localhost:$PORT  (a random device will fail every ~30s)"
 wait

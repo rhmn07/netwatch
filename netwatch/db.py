@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import event
+from sqlalchemy import event, inspect
 from sqlalchemy import (
     Boolean, Column, DateTime, Float, ForeignKey, Integer, MetaData, String, Table,
     bindparam, create_engine, text,
@@ -68,7 +68,17 @@ def get_engine(url: str | None = None) -> Engine:
             cur.execute("PRAGMA busy_timeout=5000")
             cur.close()
     metadata.create_all(engine)
+    upgrade_schema(engine)
     return engine
+
+
+def upgrade_schema(engine: Engine) -> None:
+    """Add columns introduced after a database was first created.
+    create_all() only creates missing tables, never missing columns."""
+    cols = {c["name"] for c in inspect(engine).get_columns("devices")}
+    if "active" not in cols:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE devices ADD COLUMN active BOOLEAN NOT NULL DEFAULT TRUE"))
 
 
 def sync_devices(engine: Engine, config_devices) -> dict[str, int]:

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NetWatch</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1a1d21; --muted:#6b7280; --line:#e5e7eb;
+          --up:#15803d; --upbg:#dcfce7; --down:#b91c1c; --downbg:#fee2e2; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0f1115; --card:#181b21; --text:#e8eaed; --muted:#9aa0a6; --line:#2a2e36;
+            --up:#4ade80; --upbg:#14301f; --down:#f87171; --downbg:#3a1818; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:960px; margin:0 auto; padding:24px 16px; }
+  header { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:8px; }
+  h1 { margin:0; font-size:22px; } h2 { font-size:16px; margin:28px 0 10px; }
+  .muted { color:var(--muted); font-size:13px; }
+  .summary { font-size:15px; font-weight:600; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:12px; margin-top:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; }
+  .card h3 { margin:0 0 6px; font-size:15px; display:flex; justify-content:space-between; gap:8px; }
+  .pill { font-size:12px; font-weight:600; padding:2px 8px; border-radius:99px; }
+  .pill.up { color:var(--up); background:var(--upbg); } .pill.down { color:var(--down); background:var(--downbg); }
+  .pill.unknown { color:var(--muted); background:var(--line); }
+  .stat { font-size:24px; font-weight:650; font-variant-numeric:tabular-nums; }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  th, td { text-align:left; padding:8px 12px; border-bottom:1px solid var(--line); font-size:14px; }
+  th { color:var(--muted); font-weight:500; } tr:last-child td { border-bottom:0; }
+  .table-wrap { overflow-x:auto; }
+  select { font:inherit; padding:4px 6px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--text); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>NetWatch</h1><div class="summary" id="summary">Loading…</div></div>
+    <label class="muted">Uptime window
+      <select id="hours"><option value="1">1 hour</option><option value="24" selected>24 hours</option><option value="168">7 days</option></select>
+    </label>
+  </header>
+  <div class="grid" id="devices"></div>
+  <h2>Incidents</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Device</th><th>Started</th><th>Duration</th><th>Status</th><th>Error</th></tr></thead>
+    <tbody id="incidents"><tr><td colspan="5" class="muted">No incidents yet.</td></tr></tbody>
+  </table></div>
+  <p class="muted" id="updated"></p>
+</main>
+<script>
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const dur = s => s < 60 ? s + "s" : s < 3600 ? Math.floor(s/60) + "m " + (s%60) + "s" : Math.floor(s/3600) + "h " + Math.floor(s%3600/60) + "m";
+const t = iso => new Date(iso).toLocaleString();
+async function refresh() {
+  const hours = document.getElementById("hours").value;
+  const [s, i] = await Promise.all([fetch("/api/status?hours=" + hours).then(r => r.json()),
+                                    fetch("/api/incidents").then(r => r.json())]);
+  const down = s.devices.filter(d => d.up === false).length;
+  document.getElementById("summary").textContent =
+    down ? `${down} of ${s.devices.length} devices down` : `All ${s.devices.length} devices up`;
+  document.getElementById("summary").style.color = down ? "var(--down)" : "var(--up)";
+  document.getElementById("devices").innerHTML = s.devices.map(d => {
+    const st = d.up === null ? "unknown" : d.up ? "up" : "down";
+    return `<div class="card"><h3>${esc(d.name)}<span class="pill ${st}">${st.toUpperCase()}</span></h3>
+      <div class="stat">${d.uptime_pct ?? "—"}${d.uptime_pct != null ? "%" : ""}</div>
+      <div class="muted">uptime · ${d.total_checks} checks</div>
+      <div class="muted">${esc(d.host)} · ${d.avg_latency_ms != null ? d.avg_latency_ms + " ms avg" : "no latency data"}</div></div>`;
+  }).join("");
+  document.getElementById("incidents").innerHTML = i.incidents.length ? i.incidents.map(x =>
+    `<tr><td>${esc(x.name)}</td><td>${t(x.started_at)}</td><td>${dur(x.duration_seconds)}</td>
+     <td><span class="pill ${x.ongoing ? "down" : "up"}">${x.ongoing ? "ONGOING" : "RESOLVED"}</span></td>
+     <td class="muted">${esc(x.last_error)}</td></tr>`).join("")
+    : `<tr><td colspan="5" class="muted">No incidents yet.</td></tr>`;
+  document.getElementById("updated").textContent = "Updated " + new Date().toLocaleTimeString() + " · refreshes every 5s";
+}
+document.getElementById("hours").onchange = refresh;
+refresh(); setInterval(refresh, 5000);
+</script>
+</body>
+</html>

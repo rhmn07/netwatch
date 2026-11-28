@@ -1,0 +1,12 @@
+# Demo config: points at the fake devices started by simulator/fake_devices.py
+interval_seconds: 5
+timeout_seconds: 1
+fail_threshold: 2
+
+devices:
+  - {name: Router,             host: 127.0.0.1, type: tcp, port: 9001}
+  - {name: Back-office server, host: 127.0.0.1, type: tcp, port: 9002, depends_on: Router}
+  - {name: Clover Station 1,   host: 127.0.0.1, type: tcp, port: 9011, depends_on: Router}
+  - {name: Clover Station 2,   host: 127.0.0.1, type: tcp, port: 9012, depends_on: Router}
+  - {name: Clover Mini 1,      host: 127.0.0.1, type: tcp, port: 9013, depends_on: Router}
+  - {name: Clover Mini 2,      host: 127.0.0.1, type: tcp, port: 9014, depends_on: Router}

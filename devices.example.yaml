@@ -1,0 +1,56 @@
+# Example for a store running Clover POS. Copy to devices.yaml and use your real IPs.
+#
+# Before you start:
+#  - Give each Clover device a DHCP reservation in the router so its IP never changes.
+#  - From a laptop on the store network, run `ping <clover-ip>` to confirm the
+#    terminals answer ping. If they don't, ask before trying anything else.
+#
+# type: "ping" sends one ICMP echo; "tcp" checks that a host accepts a connection on a port.
+# depends_on: if the parent is down, this device's outage is reported inside the
+#             parent's alert instead of as a separate message.
+interval_seconds: 30
+timeout_seconds: 2
+fail_threshold: 2
+
+devices:
+  # --- Store network ---
+  - name: Router
+    host: 192.168.1.1
+    type: ping
+
+  # --- Internet / Clover cloud. Clover terminals need the internet to take cards. ---
+  # When these are down and the terminals are up, the problem is the ISP, not the POS.
+  - name: Internet
+    host: 1.1.1.1          # Cloudflare DNS: a stable public host
+    type: tcp
+    port: 53
+    depends_on: Router
+  - name: Clover cloud
+    host: www.clover.com   # also tests DNS resolution
+    type: tcp
+    port: 443
+    depends_on: Internet
+
+  # --- Clover devices on the LAN ---
+  - name: Clover Station 1
+    host: 192.168.1.21
+    type: ping
+    depends_on: Router
+  - name: Clover Station 2
+    host: 192.168.1.22
+    type: ping
+    depends_on: Router
+  - name: Clover Mini 1
+    host: 192.168.1.23
+    type: ping
+    depends_on: Router
+  - name: Clover Mini 2
+    host: 192.168.1.24
+    type: ping
+    depends_on: Router
+
+  # --- Back office ---
+  - name: Back-office server
+    host: 192.168.1.10
+    type: ping
+    depends_on: Router

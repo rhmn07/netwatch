@@ -1,0 +1,12 @@
+# Used by `docker compose --profile demo up`: devices are the simulator container.
+interval_seconds: 5
+timeout_seconds: 1
+fail_threshold: 2
+
+devices:
+  - {name: Router,             host: simulator, type: tcp, port: 9001}
+  - {name: Back-office server, host: simulator, type: tcp, port: 9002, depends_on: Router}
+  - {name: Clover Station 1,   host: simulator, type: tcp, port: 9011, depends_on: Router}
+  - {name: Clover Station 2,   host: simulator, type: tcp, port: 9012, depends_on: Router}
+  - {name: Clover Mini 1,      host: simulator, type: tcp, port: 9013, depends_on: Router}
+  - {name: Clover Mini 2,      host: simulator, type: tcp, port: 9014, depends_on: Router}

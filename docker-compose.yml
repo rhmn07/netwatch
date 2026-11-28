@@ -1,0 +1,44 @@
+# Production:  cp devices.example.yaml devices.yaml  (edit it), then: docker compose up -d
+# Demo:        DEVICES_FILE=devices.docker-demo.yaml docker compose --profile demo up
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: netwatch
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-netwatch}
+      POSTGRES_DB: netwatch
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U netwatch"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  monitor:
+    build: .
+    command: ["python", "-m", "netwatch.monitor", "--config", "/app/devices.yaml"]
+    environment:
+      DATABASE_URL: postgresql://netwatch:${POSTGRES_PASSWORD:-netwatch}@db:5432/netwatch
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
+    volumes:
+      - ./${DEVICES_FILE:-devices.yaml}:/app/devices.yaml:ro
+    depends_on:
+      db: {condition: service_healthy}
+    restart: unless-stopped
+
+  web:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://netwatch:${POSTGRES_PASSWORD:-netwatch}@db:5432/netwatch
+    ports: ["8000:8000"]
+    depends_on:
+      db: {condition: service_healthy}
+    restart: unless-stopped
+
+  simulator:
+    build: .
+    profiles: [demo]
+    command: ["python", "-m", "simulator.fake_devices", "--bind", "0.0.0.0", "--chaos"]
+
+volumes:
+  pgdata:

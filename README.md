@@ -4,7 +4,7 @@ Uptime monitoring and outage alerts for a small retail network: router, internet
 
 I run IT for a supermarket. Before this tool, the first sign of a network or POS problem was usually a cashier saying a terminal had stopped working. NetWatch checks every device on a schedule, records the results in PostgreSQL, sends an alert when something goes down, and shows uptime and incident history on a dashboard.
 
-![dashboard](docs/dashboard.jpg)
+![dashboard](docs/dashboard.png)
 
 ## Features
 

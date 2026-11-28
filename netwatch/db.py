@@ -125,9 +125,10 @@ UPTIME_SQL = """
 SELECT d.name,
        d.host,
        COUNT(c.id)                                                  AS total_checks,
-       ROUND(100.0 * SUM(CASE WHEN c.up THEN 1 ELSE 0 END)
-             / NULLIF(COUNT(c.id), 0), 2)                           AS uptime_pct,
-       ROUND(AVG(CASE WHEN c.up THEN c.latency_ms END), 1)          AS avg_latency_ms
+       -- CAST to NUMERIC: PostgreSQL's ROUND(x, n) only accepts NUMERIC, not floats
+       ROUND(CAST(100.0 * SUM(CASE WHEN c.up THEN 1 ELSE 0 END)
+             / NULLIF(COUNT(c.id), 0) AS NUMERIC), 2)               AS uptime_pct,
+       ROUND(CAST(AVG(CASE WHEN c.up THEN c.latency_ms END) AS NUMERIC), 1) AS avg_latency_ms
 FROM devices d
 LEFT JOIN checks c
        ON c.device_id = d.id AND c.checked_at >= :since
